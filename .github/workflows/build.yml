@@ -1,0 +1,59 @@
+name: Build APK
+
+# Runs on every push, or tap "Run workflow" in the Actions tab.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # needed to publish the APK as a Release
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Works with either layout:
+      #  - the full project committed to the repo, or
+      #  - just DepthClock.zip uploaded to the repo (handy from a phone)
+      - name: Locate project
+        run: |
+          if [ -f DepthClock.zip ] && [ ! -f settings.gradle.kts ]; then
+            unzip -q DepthClock.zip -d unpacked
+            echo "PROJECT_DIR=unpacked/DepthClock" >> "$GITHUB_ENV"
+          else
+            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/DepthClock.apk"
+
+      - name: Keep APK as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DepthClock-apk
+          path: DepthClock.apk
+
+      # A Release gives a direct download link that's easy to open on a phone.
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Depth Clock build ${{ github.run_number }}
+          body: Download DepthClock.apk below on your phone and open it to install.
+          files: DepthClock.apk
+          make_latest: true
