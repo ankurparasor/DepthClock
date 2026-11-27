@@ -5,14 +5,27 @@ on:
   push:
   workflow_dispatch:
 
+# Least privilege by default; the build job asks only for what it needs.
 permissions:
-  contents: write   # needed to publish the APK as a Release
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write      # publish the APK as a Release
+      id-token: write      # sign the build-provenance attestation
+      attestations: write  # store the attestation
+
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       # Works with either layout:
       #  - the full project committed to the repo, or
@@ -26,6 +39,10 @@ jobs:
             echo "PROJECT_DIR=." >> "$GITHUB_ENV"
           fi
 
+      # Security: refuse to run a tampered Gradle wrapper.
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -33,25 +50,23 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # The private signing key lives in repository secrets, never in the code.
+      - name: Prepare signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "SIGNING_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+            echo "Signing key loaded from secrets."
+          else
+            echo "::warning title=No signing key::Secret KEYSTORE_BASE64 is not set. This APK is signed with a throwaway key, so the next build will NOT install as an update. See README."
+          fi
+
       - name: Build APK
         working-directory: ${{ env.PROJECT_DIR }}
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
-          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/DepthClock.apk"
-
-      - name: Keep APK as a build artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: DepthClock-apk
-          path: DepthClock.apk
-
-      # A Release gives a direct download link that's easy to open on a phone.
-      - name: Publish Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.run_number }}
-          name: Depth Clock build ${{ github.run_number }}
-          body: Download DepthClock.apk below on your phone and open it to install.
-          files: DepthClock.apk
-          make_latest: true
+          ./gradlew assembleRelease
