@@ -94,7 +94,7 @@ jobs:
 
       # Signed record that this APK was built by this workflow from this commit.
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v1
+        uses: actions/attest-build-provenance@v4
         continue-on-error: true
         with:
           subject-path: DepthClock.apk
