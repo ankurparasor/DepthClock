@@ -40,7 +40,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew testDebugUnitTest lintDebug --no-daemon --stacktrace
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: unit-and-lint-reports
@@ -110,7 +110,7 @@ jobs:
           target: google_apis
           working-directory: ${{ env.PROJECT_DIR }}
           script: bash scripts/emulator_tests.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: emulator-reports
