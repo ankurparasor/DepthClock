@@ -69,13 +69,14 @@ jobs:
           SIGNING_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease
+          ./gradlew assembleRelease --no-daemon --stacktrace
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/DepthClock.apk"
 
       - name: Remove signing key from runner
         if: always()
         run: rm -f "$RUNNER_TEMP/release.keystore"
 
+      # Publish fingerprints so you can confirm the APK on your phone is exactly this build.
       - name: Fingerprints
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
@@ -91,6 +92,7 @@ jobs:
           } > notes.md
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
 
+      # Signed record that this APK was built by this workflow from this commit.
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v1
         continue-on-error: true
@@ -108,7 +110,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Depth Clock 2.0.${{ github.run_number }}
+          name: Depth Clock 2.2.${{ github.run_number }}
           body_path: notes.md
           files: DepthClock.apk
           make_latest: true
