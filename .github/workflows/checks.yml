@@ -3,6 +3,8 @@ name: Checks
 # Automatic quality and security checks. Runs on every push and weekly, or tap "Run workflow".
 on:
   push:
+    branches-ignore:
+      - "dependabot/**"
   pull_request:
   workflow_dispatch:
   schedule:
